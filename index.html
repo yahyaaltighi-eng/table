@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المنظومة الاحترافية للجدول المدرسي | ليبيا</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+
+    <style>
+        /* خطوط جوجل وسلطان */
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&family=Almarai:wght@400;700;800&family=Amiri:wght@400;700&family=Readex+Pro:wght@400;600;700&display=swap');
+        @import url('https://fonts.cdnfonts.com/css/sultan-normal');
+        
+        body { font-family: 'Tajawal', sans-serif; background-color: #f1f5f9; color: #1e293b; margin: 0; padding: 0; }
+        
+        .bg-primary { background-color: #0f172a; }
+        .text-primary { color: #0f172a; }
+        .bg-accent { background-color: #059669; }
+        
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .tab-content.active-flex { display: flex; }
+        
+        /* السحب والإفلات */
+        .draggable-item { cursor: grab; border-right: 4px solid rgba(0,0,0,0.2); }
+        .draggable-item:active { cursor: grabbing; transform: scale(0.95); opacity: 0.8; }
+        .drop-zone { min-height: 75px; border: 1px dashed #cbd5e1; transition: all 0.2s; }
+        .drop-zone.dragover { background-color: #dbeafe !important; border: 2px dashed #2563eb !important; transform: scale(1.02); }
+        
+        .constraint-cell { cursor: pointer; transition: all 0.2s; }
+        .constraint-cell:hover { opacity: 0.8; background-color: #fca5a5; }
+        .constraint-blocked { background-color: #fee2e2; color: #991b1b; text-decoration: line-through; background-image: repeating-linear-gradient(45deg, transparent, transparent 10px, #fca5a5 10px, #fca5a5 20px); }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 4px; }
+
+        /* === نظام الطباعة المباشر والصارم (لحل مشاكل الهاتف) === */
+        #print-area { display: none; }
+        @media print {
+            body { background-color: white !important; font-family: var(--print-font, 'Tajawal'), sans-serif !important; }
+            #app-ui { display: none !important; }
+            #print-area { display: block !important; width: 100%; margin: 0; padding: 0; direction: rtl; }
+            
+            .print-page { page-break-after: always; padding: 0; margin: 0; }
+            .print-header { text-align: center; margin-bottom: 10px; border-bottom: 2px solid #000; padding-bottom: 5px; }
+            .print-header h2 { font-size: 16pt; margin: 0 0 2px 0; font-weight: bold; }
+            .print-header h3 { font-size: 13pt; margin: 0; }
+            
+            /* ضغط الجداول لعدم ترحيل الصفوف */
+            .print-table { width: 100%; border-collapse: collapse; text-align: center; margin-top: 10px; table-layout: fixed; }
+            .print-table tr { page-break-inside: avoid; }
+            .print-table th, .print-table td { border: 1px solid #000; padding: 3px; font-size: 11pt; color: #000; word-wrap: break-word; }
+            .print-table th { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: bold; font-size: 12pt; }
+            
+            .print-sub { font-weight: bold; font-size: 11pt; display: block; }
+            .print-tea { font-size: 9pt; color: #444; display: block; margin-top: 2px; }
+            
+            @page { size: A4 landscape; margin: 5mm; }
+        }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <div id="app-ui" class="flex w-full h-full">
+        <!-- القائمة الجانبية -->
+        <aside class="w-64 bg-primary text-white flex flex-col shadow-2xl z-20 shrink-0 relative overflow-hidden">
+            <div class="absolute inset-0 opacity-5" style="background-image: url('data:image/svg+xml,%3Csvg width=\'60\' height=\'60\' viewBox=\'0 0 60 60\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Cpath d=\'M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z\' fill=\'#ffffff\' fill-opacity=\'1\'/%3E%3C/svg%3E');"></div>
+            <div class="p-6 text-center border-b border-gray-800 relative z-10">
+                <div class="inline-block bg-white p-3 rounded-xl shadow-lg mb-3 transform hover:rotate-3 transition duration-300">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 60" class="w-12 h-7">
+                        <rect width="120" height="15" fill="#E70013"/><rect y="15" width="120" height="30" fill="#000000"/><rect y="45" width="120" height="15" fill="#239E46"/><path d="M63,20.5 A9.5,9.5 0 1,0 63,39.5 A8,8 0 1,1 63,20.5 Z" fill="#ffffff"/><polygon points="68,26.5 69.5,30.5 74.5,30.5 70.5,33.5 72,38 68,35.5 64,38 65.5,33.5 61.5,30.5 66.5,30.5" fill="#ffffff"/>
+                    </svg>
+                </div>
+                <h1 class="text-xl font-extrabold text-accent tracking-wide">الجدول الذكي</h1>
+                <p class="text-[11px] text-gray-400 mt-1 font-medium">النسخة الفورية V16</p>
+            </div>
+            
+            <nav class="flex-1 overflow-y-auto py-6 relative z-10">
+                <ul class="space-y-2 px-3">
+                    <li><button type="button" onclick="window.switchTab('tab-dashboard')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-home w-8 text-center text-gray-400"></i> <span class="font-bold">لوحة القيادة</span></button></li>
+                    <li><button type="button" onclick="window.switchTab('tab-settings')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-sliders-h w-8 text-center text-gray-400"></i> <span class="font-bold">الإعدادات</span></button></li>
+                    <li><button type="button" onclick="window.switchTab('tab-teachers')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-chalkboard-teacher w-8 text-center text-gray-400"></i> <span class="font-bold">طاقم التدريس</span></button></li>
+                    <li><button type="button" onclick="window.switchTab('tab-classes')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-users-class w-8 text-center text-gray-400"></i> <span class="font-bold">الفصول والخطة</span></button></li>
+                    <li class="mt-4 pt-4 border-t border-gray-800"></li>
+                    <li><button type="button" onclick="window.switchTab('tab-builder')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800 bg-gradient-to-r hover:from-green-900 hover:to-primary"><i class="fas fa-wand-magic-sparkles w-8 text-center text-green-400"></i> <span class="font-bold text-green-100">المولد الآلي</span></button></li>
+                    <li><button type="button" onclick="window.switchTab('tab-reports')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-print w-8 text-center text-blue-400"></i> <span class="font-bold">مركز الطباعة</span></button></li>
+                    <li class="mt-4 pt-4 border-t border-gray-800"></li>
+                    <li><button type="button" onclick="window.switchTab('tab-database')" class="nav-btn w-full text-right flex items-center p-3 rounded-xl transition-all duration-200 hover:bg-gray-800"><i class="fas fa-database w-8 text-center text-yellow-400"></i> <span class="font-bold text-gray-300">قاعدة البيانات</span></button></li>
+                </ul>
+            </nav>
+            <div class="p-4 text-center bg-gray-900 relative z-10">
+                <button type="button" onclick="window.factoryReset()" class="w-full bg-red-500 hover:bg-red-600 text-white text-xs font-bold py-2 rounded-lg transition shadow"><i class="fas fa-exclamation-triangle ml-1"></i> إعادة ضبط المصنع</button>
+            </div>
+        </aside>
+
+        <!-- المحتوى -->
+        <main class="flex-1 overflow-y-auto flex flex-col relative">
+            <header class="bg-white shadow-sm p-4 flex justify-between items-center sticky top-0 z-10 border-b border-gray-200">
+                <h2 id="page-title" class="text-2xl font-extrabold text-gray-800 tracking-tight">الرئيسية</h2>
+                <div class="flex items-center gap-4">
+                    <span class="font-bold text-blue-800 bg-blue-50 px-4 py-2 rounded-lg border border-blue-100 shadow-sm" id="header-school-name">المدرسة</span>
+                    <button type="button" onclick="window.runAdvancedAI(false)" class="bg-accent hover:bg-green-600 text-white font-bold py-2 px-6 rounded shadow-md transition flex items-center hidden sm:flex">
+                        <i class="fas fa-bolt ml-2"></i> توليد آلي متوازن
+                    </button>
+                </div>
+            </header>
+
+            <div class="p-6 flex-1 max-w-7xl mx-auto w-full">
+                
+                <!-- 1. الرئيسية -->
+                <section id="tab-dashboard" class="tab-content" style="display: block;">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex justify-between items-center border-b-4 border-blue-500">
+                            <div><p class="text-gray-500 text-sm font-bold mb-1">المعلمين</p><h3 class="text-4xl font-black text-gray-800" id="stat-teachers">0</h3></div>
+                            <div class="w-14 h-14 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center text-2xl"><i class="fas fa-user-tie"></i></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex justify-between items-center border-b-4 border-green-500">
+                            <div><p class="text-gray-500 text-sm font-bold mb-1">الفصول</p><h3 class="text-4xl font-black text-gray-800" id="stat-classes">0</h3></div>
+                            <div class="w-14 h-14 rounded-full bg-green-50 text-green-500 flex items-center justify-center text-2xl"><i class="fas fa-door-open"></i></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex justify-between items-center border-b-4 border-purple-500">
+                            <div><p class="text-gray-500 text-sm font-bold mb-1">الحصص الموزعة</p><h3 class="text-4xl font-black text-gray-800" id="stat-periods">0</h3></div>
+                            <div class="w-14 h-14 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center text-2xl"><i class="fas fa-th-list"></i></div>
+                        </div>
+                        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex justify-between items-center border-b-4 border-orange-500">
+                            <div><p class="text-gray-500 text-sm font-bold mb-1">الإنجاز</p><h3 class="text-4xl font-black text-gray-800" id="stat-progress">0%</h3></div>
+                            <div class="w-14 h-14 rounded-full bg-orange-50 text-orange-600 flex items-center justify-center text-2xl"><i class="fas fa-chart-pie"></i></div>
+                        </div>
+                    </div>
+                    <div class="bg-gradient-to-br from-blue-50 to-indigo-50 p-6 rounded-2xl shadow-sm border border-blue-200">
+                        <h3 class="text-lg font-bold mb-4 text-blue-900 flex items-center"><i class="fas fa-rocket text-yellow-500 ml-2 text-2xl"></i> الخوارزمية الفورية V3.0</h3>
+                        <div class="space-y-4 text-sm text-gray-700">
+                            <div class="bg-white p-3 rounded-xl shadow-sm border border-blue-100">
+                                <h4 class="font-bold text-blue-800 mb-1"><i class="fas fa-bolt text-yellow-500 ml-1"></i> توليد فوري وصاروخي</h4>
+                                <p>تم إلغاء شاشات الانتظار وبطء المعالجة، بمجرد ضغط زر التوليد سيبنى الجدول كاملاً في جزء من الثانية.</p>
+                            </div>
+                            <div class="bg-white p-3 rounded-xl shadow-sm border border-blue-100">
+                                <h4 class="font-bold text-blue-800 mb-1"><i class="fas fa-balance-scale text-purple-500 ml-1"></i> التوازن اليومي الذكي (للفصول)</h4>
+                                <p>لن تجد يوماً بـ 7 حصص ويوماً بـ 3 حصص. النظام سيقوم بحساب المتوسط وتوزيع الحصص بشكل متساوٍ تماماً.</p>
+                            </div>
+                            <div class="bg-white p-3 rounded-xl shadow-sm border border-blue-100">
+                                <h4 class="font-bold text-blue-800 mb-1"><i class="fas fa-compress-arrows-alt text-green-500 ml-1"></i> تحكم كامل بأيام المعلم</h4>
+                                <p>يمكنك الآن تحديد (الحد الأدنى والأقصى) لدوام المعلم لحشر حصصه في عدد أيام معين وإعطائه إجازة بالباقي.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. الإعدادات -->
+                <section id="tab-settings" class="tab-content" style="display: none;">
+                    <div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 max-w-2xl mx-auto">
+                        <h3 class="text-2xl font-bold text-gray-800 mb-6 border-b pb-4"><i class="fas fa-cogs ml-2 text-gray-400"></i> إعدادات النظام</h3>
+                        <form onsubmit="window.saveSettings(event)" class="space-y-6">
+                            <div>
+                                <label class="block text-gray-700 font-bold mb-2">الاسم الرسمي للمدرسة <span class="text-red-500">*</span></label>
+                                <input type="text" id="set-school-name" class="w-full border-2 border-gray-300 p-3 rounded-xl focus:outline-none focus:border-blue-500 font-bold text-lg bg-gray-50" placeholder="مثال: مدرسة شهداء الحرية">
+                            </div>
+                            <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                                <label class="block text-blue-900 font-bold mb-3">أيام العمل الأسبوعية</label>
+                                <div class="flex flex-wrap gap-3">
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-blue-200 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الأحد" checked class="mr-2"> الأحد</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-blue-200 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الإثنين" checked class="mr-2"> الإثنين</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-blue-200 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الثلاثاء" checked class="mr-2"> الثلاثاء</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-blue-200 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الأربعاء" checked class="mr-2"> الأربعاء</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-blue-200 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الخميس" checked class="mr-2"> الخميس</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-gray-300 text-red-600 font-bold shadow-sm"><input type="checkbox" name="set-days" value="الجمعة" class="mr-2"> الجمعة</label>
+                                    <label class="bg-white px-4 py-2 rounded-lg cursor-pointer border border-gray-300 font-bold shadow-sm"><input type="checkbox" name="set-days" value="السبت" class="mr-2"> السبت</label>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                                <div>
+                                    <label class="block text-gray-700 font-bold mb-2">أقصى عدد للحصص (للمدرسة)</label>
+                                    <select id="set-periods" class="w-full border-2 border-gray-300 rounded-xl p-3 focus:outline-none font-bold text-lg bg-gray-50">
+                                        <option value="4">4 حصص يومياً</option><option value="5">5 حصص يومياً</option><option value="6">6 حصص يومياً</option><option value="7" selected>7 حصص يومياً</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-gray-700 font-bold mb-2">موقع الفسحة (بعد الحصة رقم)</label>
+                                    <input type="number" id="set-break" min="1" max="5" value="3" class="w-full border-2 border-gray-300 rounded-xl p-3 focus:outline-none text-center font-bold text-lg bg-gray-50">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-primary hover:bg-gray-800 text-white font-bold py-4 rounded-xl shadow-lg transition text-lg mt-4"><i class="fas fa-save ml-2"></i> حفظ الإعدادات</button>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- 3. المعلمون -->
+                <section id="tab-teachers" class="tab-content" style="display: none;">
+                    <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-xl"><i class="fas fa-chalkboard-teacher"></i></div>
+                            <h3 class="text-xl font-bold text-gray-800">قائمة المعلمين</h3>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="window.downloadTeaTemplate()" class="bg-gray-100 text-gray-700 border border-gray-300 hover:bg-gray-200 px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm"><i class="fas fa-download ml-1"></i> قالب Excel</button>
+                            <input type="file" id="excel-import-file" accept=".xlsx, .xls" class="hidden" onchange="window.importTeaExcel(event)">
+                            <button type="button" onclick="document.getElementById('excel-import-file').click()" class="bg-purple-600 text-white hover:bg-purple-700 px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm"><i class="fas fa-file-excel ml-1"></i> استيراد</button>
+                            <div class="w-px bg-gray-300 mx-1 hidden sm:block"></div>
+                            <button type="button" onclick="window.deleteAllTeachers()" class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm"><i class="fas fa-trash-alt ml-1"></i> مسح الكل</button>
+                            <button type="button" onclick="window.openTeacherModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition shadow-md"><i class="fas fa-user-plus ml-1"></i> إضافة معلم</button>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-x-auto">
+                        <table class="w-full text-right text-sm whitespace-nowrap">
+                            <thead class="bg-gray-50 border-b border-gray-200 text-gray-600">
+                                <tr>
+                                    <th class="p-4 font-bold w-1/4">اسم المعلم</th>
+                                    <th class="p-4 font-bold w-1/3">المواد</th>
+                                    <th class="p-4 font-bold text-center">النصاب</th>
+                                    <th class="p-4 font-bold text-center" title="لمنع الإرهاق">ح/يوم</th>
+                                    <th class="p-4 font-bold text-center text-blue-600">أيام الحضور</th>
+                                    <th class="p-4 font-bold text-center">أوقات المنع</th>
+                                    <th class="p-4 font-bold text-center">المسند</th>
+                                    <th class="p-4 font-bold text-center w-24">إدارة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="teachers-tbody" class="divide-y divide-gray-100"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 4. الفصول -->
+                <section id="tab-classes" class="tab-content" style="display: none;">
+                    <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4 bg-white p-4 rounded-2xl shadow-sm border border-gray-200">
+                        <div class="flex items-center gap-3">
+                            <div class="w-12 h-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center text-xl"><i class="fas fa-users-class"></i></div>
+                            <div>
+                                <h3 class="text-xl font-bold text-gray-800">إدارة الفصول والخطط</h3>
+                                <p class="text-xs text-gray-500 font-bold">بناء هيكل المدرسة</p>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button type="button" onclick="window.deleteAllClasses()" class="bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-sm transition shadow-sm"><i class="fas fa-trash-alt ml-1"></i> مسح الجميع</button>
+                            <button type="button" onclick="window.openClassModal()" class="bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition shadow-md"><i class="fas fa-plus-circle ml-1"></i> إدراج فصل</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" id="classes-grid"></div>
+                </section>
+
+                <!-- 5. بناء الجدول -->
+                <section id="tab-builder" class="tab-content flex-col h-full" style="display: none;">
+                    <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 mb-4">
+                        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                            <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+                                <label class="font-bold text-gray-700 bg-gray-100 p-2.5 rounded-xl border border-gray-200 w-full sm:w-auto text-center"><i class="fas fa-door-open ml-1 text-blue-500"></i> جدول فصل:</label>
+                                <select id="builder-class-select" onchange="window.renderTimetableGrid()" class="border-2 border-gray-300 p-2.5 rounded-xl focus:outline-none focus:border-blue-500 font-bold text-blue-900 w-full sm:w-48 shadow-sm"></select>
+                                <button type="button" onclick="window.clearClassTimetable()" class="text-red-500 bg-red-50 border border-red-200 hover:bg-red-100 px-4 py-2.5 rounded-xl font-bold text-sm transition w-full sm:w-auto"><i class="fas fa-eraser ml-1"></i> تفريغ</button>
+                            </div>
+                            
+                            <div class="flex flex-col sm:flex-row items-center gap-3 bg-gray-50 p-2 rounded-xl border border-gray-200 shadow-inner w-full md:w-auto">
+                                <label class="flex items-center gap-2 cursor-pointer bg-white px-4 py-2 rounded-lg border border-gray-300 text-sm font-bold shadow-sm hover:bg-gray-50 transition w-full sm:w-auto justify-center">
+                                    <input type="checkbox" id="opt-prevent-dup" checked class="w-4 h-4 text-accent">
+                                    <span>منع التكرار في اليوم</span>
+                                </label>
+                                <div class="hidden sm:block h-8 w-px bg-gray-300 mx-1"></div>
+                                <div class="flex gap-2 w-full sm:w-auto">
+                                    <button type="button" onclick="window.runAdvancedAI(true)" class="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-5 py-2.5 rounded-xl font-bold text-sm shadow-md transition"><i class="fas fa-bolt ml-1"></i> توليد للفصل</button>
+                                    <button type="button" onclick="window.runAdvancedAI(false)" class="flex-1 sm:flex-none bg-gradient-to-r from-accent to-green-700 hover:from-green-700 text-white px-3 sm:px-6 py-2.5 rounded-xl font-bold text-sm shadow-lg transition"><i class="fas fa-magic ml-1"></i> توليد ذكي للجميع</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col lg:flex-row gap-5 flex-1 min-h-[500px]">
+                        <!-- الانتظار -->
+                        <div class="w-full lg:w-1/4 bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-col max-h-[650px]">
+                            <h4 class="font-bold text-gray-800 border-b-2 border-gray-100 pb-3 mb-4 flex items-center"><i class="fas fa-list-ul text-blue-500 ml-2"></i> قائمة الانتظار</h4>
+                            <div id="unassigned-cards" class="space-y-3 overflow-y-auto flex-1 pr-2 custom-scrollbar"></div>
+                        </div>
+
+                        <!-- الشبكة -->
+                        <div class="w-full lg:w-3/4 bg-white p-3 rounded-2xl shadow-sm border border-gray-200 overflow-x-auto max-h-[650px]">
+                            <table class="w-full text-center table-fixed border-collapse bg-gray-50 h-full rounded-xl overflow-hidden shadow-inner min-w-[600px]">
+                                <thead id="builder-grid-head" class="bg-primary text-white text-sm h-12 shadow"></thead>
+                                <tbody id="builder-grid-body" class="divide-y divide-gray-200 bg-white"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 6. الطباعة -->
+                <section id="tab-reports" class="tab-content" style="display: none;">
+                    <div class="bg-white p-10 rounded-3xl shadow-lg border border-gray-100 max-w-6xl mx-auto text-center relative overflow-hidden">
+                        <div class="absolute top-0 left-0 w-full h-3 bg-gradient-to-r from-blue-500 via-green-500 to-purple-500"></div>
+                        <i class="fas fa-print text-6xl text-gray-200 mb-6 drop-shadow"></i>
+                        <h3 class="text-3xl font-extrabold mb-3 text-gray-800">مركز الطباعة المباشرة</h3>
+                        <p class="text-gray-500 mb-10 font-medium">الطباعة تعمل مباشرة وتتوافق مع الجوالات وأوراق A4 الأفقية دون أخطاء برمجية.</p>
+                        
+                        <div class="bg-gray-50 p-5 rounded-2xl border border-gray-200 mb-8 max-w-xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-4 shadow-inner">
+                            <label class="font-bold text-gray-700"><i class="fas fa-font text-blue-500 ml-1"></i> نوع الخط في الطباعة:</label>
+                            <select id="print-font-family" class="border-2 border-gray-300 p-2.5 rounded-xl font-bold outline-none focus:border-blue-500 w-full sm:w-64 bg-white">
+                                <option value="'Sultan normal', sans-serif">خط سلطان (الرسمي المعتمد)</option>
+                                <option value="'Tajawal', sans-serif" selected>Tajawal (عصري - موصى به)</option>
+                                <option value="'Cairo', sans-serif">Cairo (رسمي وجريء)</option>
+                                <option value="'Amiri', serif">Amiri (كلاسيكي)</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
+                            <div class="border border-blue-100 p-6 rounded-3xl bg-gradient-to-b from-blue-50 to-white shadow-sm hover:shadow-md transition flex flex-col h-full">
+                                <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-600 shadow-inner"><i class="fas fa-users text-3xl"></i></div>
+                                <h4 class="font-bold text-lg mb-4 text-gray-800">جداول الفصول</h4>
+                                <select id="print-class-select" class="w-full border-2 border-blue-200 p-2.5 rounded-xl mb-4 shadow-sm focus:outline-none focus:border-blue-500 font-bold bg-white text-sm"></select>
+                                <div class="mt-auto">
+                                    <button type="button" onclick="window.triggerPrint('class')" class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md hover:bg-blue-700 transition transform hover:-translate-y-1"><i class="fas fa-print ml-2"></i> طباعة الفصول</button>
+                                </div>
+                            </div>
+
+                            <div class="border border-green-100 p-6 rounded-3xl bg-gradient-to-b from-green-50 to-white shadow-sm hover:shadow-md transition flex flex-col h-full">
+                                <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4 text-green-600 shadow-inner"><i class="fas fa-user-tie text-3xl"></i></div>
+                                <h4 class="font-bold text-lg mb-4 text-gray-800">جداول المعلمين</h4>
+                                <select id="print-teacher-select" class="w-full border-2 border-green-200 p-2.5 rounded-xl mb-4 shadow-sm focus:outline-none focus:border-green-500 font-bold bg-white text-sm"></select>
+                                <div class="mt-auto">
+                                    <button type="button" onclick="window.triggerPrint('teacher')" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold shadow-md hover:bg-green-700 transition transform hover:-translate-y-1"><i class="fas fa-print ml-2"></i> طباعة المعلمين</button>
+                                </div>
+                            </div>
+
+                            <div class="border border-purple-100 p-6 rounded-3xl bg-gradient-to-b from-purple-50 to-white shadow-sm hover:shadow-md transition flex flex-col h-full">
+                                <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4 text-purple-600 shadow-inner"><i class="fas fa-table text-3xl"></i></div>
+                                <h4 class="font-bold text-lg mb-2 text-gray-800">المتابعة اليومية</h4>
+                                <p class="text-[11px] text-gray-500 mb-4 flex-1">جدول عريض لكل يوم يعرض أماكن المعلمين في الفصول.</p>
+                                <button type="button" onclick="window.printDailyTracker()" class="w-full bg-purple-600 text-white py-3 rounded-xl font-bold shadow-md hover:bg-purple-700 transition transform hover:-translate-y-1 mt-auto"><i class="fas fa-print ml-2"></i> طباعة المتابعة</button>
+                            </div>
+
+                            <div class="border border-orange-100 p-6 rounded-3xl bg-gradient-to-b from-orange-50 to-white shadow-sm hover:shadow-md transition flex flex-col h-full">
+                                <div class="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4 text-orange-600 shadow-inner"><i class="fas fa-list-alt text-3xl"></i></div>
+                                <h4 class="font-bold text-lg mb-2 text-gray-800">الكشف الأفقي</h4>
+                                <p class="text-[11px] text-gray-500 mb-4 flex-1">يعرض نصاب المعلم وحصصه الموزعة على الأيام بشكل أفقي مضغوط ومتناسق.</p>
+                                <button type="button" onclick="window.printHorizontalTeachersTable()" class="w-full text-white py-3 rounded-xl font-bold shadow-md transition transform hover:-translate-y-1 mt-auto" style="background-color: #ea580c;"><i class="fas fa-print ml-2"></i> طباعة الكشف</button>
+                            </div>
+                        </div>
+                        
+                        <div class="border-t border-gray-200 pt-8">
+                            <button type="button" onclick="window.exportAllToExcel()" class="bg-gray-800 text-white px-10 py-4 rounded-2xl font-bold shadow-lg hover:bg-black transition text-lg flex items-center mx-auto transform hover:scale-105">
+                                <i class="fas fa-file-excel ml-3 text-2xl text-green-400"></i> تصدير الجدول للـ Excel
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 7. النظام -->
+                <section id="tab-database" class="tab-content" style="display: none;">
+                     <div class="bg-white p-10 rounded-3xl shadow-sm border border-gray-200 max-w-2xl mx-auto text-center">
+                        <div class="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6 text-gray-400 shadow-inner"><i class="fas fa-server text-5xl"></i></div>
+                        <h3 class="text-2xl font-extrabold mb-3 text-gray-800">إدارة قاعدة البيانات</h3>
+                        <p class="text-gray-500 mb-8 text-sm font-medium">بياناتك تحفظ في متصفحك. قم بتنزيل نسخة احتياطية بشكل دوري.</p>
+                        
+                        <div class="flex flex-col gap-5">
+                            <button type="button" onclick="window.downloadBackup()" class="bg-blue-600 hover:bg-blue-700 text-white py-4 px-6 rounded-2xl font-bold shadow-lg transition flex items-center justify-center text-lg">
+                                <i class="fas fa-download ml-3 text-xl"></i> تنزيل بيانات المنظومة (ملف آمن)
+                            </button>
+                            
+                            <div class="border-2 border-dashed border-gray-300 rounded-2xl p-8 bg-gray-50 hover:bg-gray-100 transition">
+                                <p class="font-bold mb-4 text-gray-700 text-lg"><i class="fas fa-upload text-blue-500 ml-2"></i> استعادة البيانات من ملف سابق</p>
+                                <input type="file" id="restore-file" accept=".json" class="hidden" onchange="window.restoreBackup(event)">
+                                <button type="button" onclick="document.getElementById('restore-file').click()" class="bg-white border-2 border-gray-300 text-gray-800 py-3 px-6 rounded-xl font-bold w-full shadow-sm hover:border-blue-500 transition text-lg">
+                                    تحديد ملف النسخة الاحتياطية
+                                </button>
+                                <p class="text-xs text-red-500 mt-3 font-bold"><i class="fas fa-exclamation-triangle"></i> تنبيه: رفع ملف سيمسح البيانات الحالية تماماً ويستبدلها.</p>
+                            </div>
+                        </div>
+                     </div>
+                </section>
+            </div>
+        </main>
+    </div> <!-- نهاية الواجهة -->
+
+    <!-- منطقة الطباعة الأصلية -->
+    <div id="print-area"></div>
+
+    <!-- النوافذ المنبثقة -->
+    <div id="modal-teacher" class="fixed inset-0 bg-gray-900 bg-opacity-70 z-50 items-center justify-center hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh] m-4 overflow-hidden">
+            <div class="bg-gray-100 p-5 flex justify-between items-center border-b border-gray-200">
+                <h3 class="text-xl font-extrabold text-gray-800 flex items-center"><i class="fas fa-user-edit text-blue-600 ml-2"></i> <span id="modal-tea-title">بيانات المعلم</span></h3>
+                <button type="button" onclick="window.closeModal('modal-teacher')" class="text-gray-400 hover:text-red-500 bg-white w-8 h-8 rounded-full shadow-sm flex items-center justify-center transition"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-gray-50">
+                <input type="hidden" id="tea-id">
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-gray-700 text-sm font-bold mb-2">اسم المعلم</label>
+                            <input type="text" id="tea-name" class="w-full border-2 border-gray-200 rounded-xl p-3 outline-none focus:border-blue-500 font-bold bg-gray-50">
+                        </div>
+                        <div>
+                            <label class="block text-gray-700 text-sm font-bold mb-2">النصاب الأسبوعي</label>
+                            <input type="number" id="tea-quota" class="w-full border-2 border-gray-200 rounded-xl p-3 outline-none focus:border-blue-500 font-bold text-center bg-gray-50" value="18" min="1">
+                        </div>
+                        <div>
+                            <label class="block text-gray-700 text-sm font-bold mb-2 text-red-600">الحد الأقصى باليوم</label>
+                            <input type="number" id="tea-max-day" class="w-full border-2 border-gray-200 rounded-xl p-3 outline-none focus:border-red-400 font-bold text-center bg-red-50 text-red-700" value="5" min="1">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-700 font-bold mb-2 text-blue-600">أقل أيام دوام بالاسبوع</label>
+                            <input type="number" id="tea-min-work-days" class="w-full border-2 border-gray-200 rounded-xl p-3 outline-none focus:border-blue-400 font-bold text-center bg-blue-50 text-blue-700" value="1" min="1" max="6">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-gray-700 font-bold mb-2 text-red-600">أقصى أيام دوام بالاسبوع</label>
+                            <input type="number" id="tea-max-work-days" class="w-full border-2 border-gray-200 rounded-xl p-3 outline-none focus:border-red-400 font-bold text-center bg-red-50 text-red-700" value="5" min="1" max="6">
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 mb-5">
+                    <label class="block text-gray-700 text-sm font-bold mb-3"><i class="fas fa-book text-blue-500 ml-1"></i> المواد (تخصصه)</label>
+                    <div id="tea-subjects-container" class="border-2 border-gray-100 rounded-xl p-4 max-h-48 overflow-y-auto bg-gray-50 flex flex-wrap gap-2 shadow-inner custom-scrollbar"></div>
+                </div>
+            </div>
+            <div class="bg-white p-5 flex justify-end gap-3 rounded-b-3xl border-t border-gray-200">
+                <button type="button" onclick="window.closeModal('modal-teacher')" class="bg-gray-100 border border-gray-300 text-gray-700 px-6 py-2.5 rounded-xl font-bold">إلغاء</button>
+                <button type="button" onclick="window.saveTeacher()" class="bg-blue-600 text-white px-8 py-2.5 rounded-xl font-bold shadow-lg"><i class="fas fa-save ml-1"></i> حفظ</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-class" class="fixed inset-0 bg-gray-900 bg-opacity-70 z-50 items-center justify-center hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl w-full max-w-5xl shadow-2xl flex flex-col max-h-[95vh] m-4 overflow-hidden">
+             <div class="bg-gray-100 p-5 flex justify-between items-center border-b border-gray-200">
+                <h3 class="text-xl font-extrabold text-gray-800 flex items-center"><i class="fas fa-door-open text-green-600 ml-2"></i> <span id="modal-cls-title">إدراج فصل وخطة</span></h3>
+                <button type="button" onclick="window.closeModal('modal-class')" class="text-gray-400 hover:text-red-500 bg-white w-8 h-8 rounded-full shadow-sm flex items-center justify-center"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-gray-50 custom-scrollbar">
+                <input type="hidden" id="cls-id">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-6 bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-2">1. المرحلة الدراسية</label>
+                        <select id="cls-grade" onchange="window.loadCurriculumForClass()" class="w-full border-2 border-blue-200 rounded-xl p-3 font-bold text-blue-900 bg-blue-50 outline-none">
+                            <option value="">-- اختر صفاً --</option>
+                            <option value="الأول">الأول الابتدائي</option><option value="الثاني">الثاني الابتدائي</option><option value="الثالث">الثالث الابتدائي</option>
+                            <option value="الرابع">الرابع الابتدائي</option><option value="الخامس">الخامس الابتدائي</option><option value="السادس">السادس الابتدائي</option>
+                            <option value="السابع">السابع</option><option value="الثامن">الثامن</option><option value="التاسع">التاسع</option>
+                            <option value="الأول ثانوي">الأول ثانوي</option><option value="الثاني ثانوي علمي">الثاني ثانوي علمي</option>
+                            <option value="الثالث ثانوي علمي">الثالث ثانوي علمي</option><option value="الثاني ثانوي أدبي">الثاني ثانوي أدبي</option>
+                            <option value="الثالث ثانوي أدبي">الثالث ثانوي أدبي</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-gray-700 mb-2">2. رمز الفصل</label>
+                        <input type="text" id="cls-name" class="w-full border-2 border-gray-200 rounded-xl p-3 font-bold outline-none" placeholder="مثال: 1/1">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-green-700 mb-2">3. عدد حصص اليوم</label>
+                        <select id="mod-cls-daily" onchange="window.updateModClsTotal()" class="w-full border-2 border-green-200 rounded-xl p-3 font-bold text-green-900 bg-green-50 outline-none">
+                            <option value="4">4 حصص يومياً</option><option value="5">5 حصص يومياً</option>
+                            <option value="6">6 حصص يومياً</option><option value="7" selected>7 حصص يومياً</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                    <div class="flex justify-between items-center border-b-2 border-gray-100 pb-3 mb-4">
+                        <label class="text-gray-800 font-extrabold text-lg"><i class="fas fa-tasks text-accent ml-2"></i> توزيع المعلمين على المنهج</label>
+                        <div class="bg-gray-800 text-white px-4 py-2 rounded-xl font-bold shadow-inner">الإجمالي: <span id="cls-total-req" class="text-yellow-400">0</span> حصة</div>
+                    </div>
+                    <div id="cls-requirements" class="space-y-3"></div>
+                </div>
+            </div>
+            <div class="bg-white p-5 flex justify-end gap-3 rounded-b-3xl border-t border-gray-200">
+                <button type="button" onclick="window.closeModal('modal-class')" class="bg-gray-100 border border-gray-300 text-gray-700 px-6 py-2.5 rounded-xl font-bold">إلغاء الأمر</button>
+                <button type="button" onclick="window.saveClass()" class="bg-green-600 text-white px-8 py-2.5 rounded-xl font-bold shadow-lg"><i class="fas fa-check ml-1"></i> اعتماد الخطة</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.DB_KEY = 'LIBYA_TIMETABLE_2026_FINAL_V16';
+        
+        window.db = { 
+            settings: { schoolName: 'مدرسة التعليم الأساسي والثانوي', days: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'], periods: 7, breakAfter: 3 }, 
+            subjects: [], teachers: [], classes: [], timetable: [] 
+        };
+
+        window.OFFICIAL_CURRICULUM = {
+            "الأول": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 6}, {sub: "اللغة الإنجليزية", c: 3}, {sub: "الحاسوب", c: 1}, {sub: "الرياضيات", c: 5}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 2}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الثاني": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 6}, {sub: "اللغة الإنجليزية", c: 3}, {sub: "الحاسوب", c: 1}, {sub: "الرياضيات", c: 5}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 2}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الثالث": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 6}, {sub: "اللغة الإنجليزية", c: 3}, {sub: "الحاسوب", c: 1}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 3}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 2}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الرابع": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 3}, {sub: "الحاسوب", c: 1}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 3}, {sub: "التاريخ", c: 1}, {sub: "الجغرافيا", c: 1}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الخامس": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 3}, {sub: "الحاسوب", c: 1}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 3}, {sub: "التاريخ", c: 1}, {sub: "الجغرافيا", c: 1}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "السادس": [{sub: "التربية الإسلامية", c: 3}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "الحاسوب", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 3}, {sub: "التاريخ", c: 1}, {sub: "الجغرافيا", c: 1}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "السابع": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "الحاسوب", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 4}, {sub: "التاريخ", c: 2}, {sub: "الجغرافيا", c: 2}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الثامن": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "الحاسوب", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 4}, {sub: "التاريخ", c: 2}, {sub: "الجغرافيا", c: 2}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "التاسع": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "الكتابة (التعبير والإملاء والخط)", c: 2}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "الحاسوب", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "العلوم", c: 5}, {sub: "التاريخ", c: 2}, {sub: "الجغرافيا", c: 2}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية الفنية", c: 1}, {sub: "التربية البدنية", c: 1}, {sub: "التربية الموسيقية / المكتبة", c: 1}],
+            "الأول ثانوي": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "تقنية المعلومات", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "الفيزياء", c: 3}, {sub: "الكيمياء", c: 3}, {sub: "الأحياء", c: 3}, {sub: "التاريخ", c: 2}, {sub: "الجغرافيا", c: 2}, {sub: "علم الاجتماع", c: 1}, {sub: "اللغة الفرنسية", c: 1}, {sub: "التربية الوطنية", c: 1}, {sub: "التربية البدنية / النشاط الحر", c: 1}],
+            "الثاني ثانوي علمي": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "تقنية المعلومات", c: 2}, {sub: "الرياضيات", c: 4}, {sub: "الإحصاء", c: 2}, {sub: "الفيزياء", c: 5}, {sub: "الكيمياء", c: 4}, {sub: "الأحياء", c: 3}, {sub: "التربية الوطنية", c: 1}],
+            "الثالث ثانوي علمي": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 4}, {sub: "اللغة الإنجليزية", c: 4}, {sub: "تقنية المعلومات", c: 2}, {sub: "الرياضيات", c: 5}, {sub: "الإحصاء", c: 2}, {sub: "الفيزياء", c: 5}, {sub: "الكيمياء", c: 4}, {sub: "الأحياء", c: 4}, {sub: "التربية الوطنية", c: 1}],
+            "الثاني ثانوي أدبي": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 7}, {sub: "اللغة الإنجليزية", c: 5}, {sub: "تقنية المعلومات", c: 2}, {sub: "الإحصاء", c: 2}, {sub: "التاريخ", c: 3}, {sub: "الجغرافيا", c: 3}, {sub: "الفلسفة", c: 2}, {sub: "علم الاجتماع", c: 2}, {sub: "مبادئ التربية وعلم النفس", c: 2}, {sub: "التربية الوطنية", c: 1}],
+            "الثالث ثانوي أدبي": [{sub: "التربية الإسلامية", c: 2}, {sub: "اللغة العربية", c: 7}, {sub: "اللغة الإنجليزية", c: 5}, {sub: "تقنية المعلومات", c: 2}, {sub: "الإحصاء", c: 2}, {sub: "التاريخ", c: 3}, {sub: "الجغرافيا", c: 3}, {sub: "الفلسفة", c: 3}, {sub: "علم الاجتماع", c: 2}, {sub: "علم النفس النمو", c: 2}, {sub: "التربية الوطنية", c: 1}]
+        };
+
+        window.SUB_COLORS = { "التربية الإسلامية": "#10b981", "اللغة العربية": "#3b82f6", "الرياضيات": "#ef4444", "العلوم": "#f59e0b", "الكتابة (التعبير والإملاء والخط)": "#60a5fa", "اللغة الإنجليزية": "#8b5cf6", "الفيزياء": "#0ea5e9", "الكيمياء": "#84cc16", "التاريخ": "#d97706", "الجغرافيا": "#b45309" };
+        window.getColor = function(name) { return window.SUB_COLORS[name] || '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0'); };
+
+        window.DUMMY_TEACHERS = [
+            { id: 't1', name: 'أ. محمد (إسلامية)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التربية الإسلامية'], constraints: [] },
+            { id: 't2', name: 'أ. أحمد (عربي)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['اللغة العربية'], constraints: [] },
+            { id: 't3', name: 'أ. فاطمة (كتابة)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['الكتابة (التعبير والإملاء والخط)'], constraints: [] },
+            { id: 't4', name: 'أ. عائشة (إنجليزي)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['اللغة الإنجليزية'], constraints: [] },
+            { id: 't5', name: 'أ. خالد (حاسوب)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['الحاسوب'], constraints: [] },
+            { id: 't6', name: 'أ. علي (رياضيات)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['الرياضيات'], constraints: [] },
+            { id: 't7', name: 'أ. سالم (علوم)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['العلوم'], constraints: [] },
+            { id: 't8', name: 'أ. محمود (تاريخ)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التاريخ'], constraints: [] },
+            { id: 't9', name: 'أ. حسن (جغرافيا)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['الجغرافيا'], constraints: [] },
+            { id: 't10', name: 'أ. عمر (وطنية)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التربية الوطنية'], constraints: [] },
+            { id: 't11', name: 'أ. سعاد (فنية)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التربية الفنية'], constraints: [] },
+            { id: 't12', name: 'أ. طارق (بدنية)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التربية البدنية'], constraints: [] },
+            { id: 't13', name: 'أ. منى (موسيقى)', quota: 18, maxPerDay: 5, minWorkDays: 1, maxWorkDays: 5, subjects: ['التربية الموسيقية / المكتبة'], constraints: [] }
+        ];
+
+        window.DUMMY_CLASSES = [
+            { id: 'c1', name: '1/1', grade: 'السابع', dailyPeriods: 7, plan: [
+                {subName: 'التربية الإسلامية', teaId: 't1', count: 2}, {subName: 'اللغة العربية', teaId: 't2', count: 4}, {subName: 'الكتابة (التعبير والإملاء والخط)', teaId: 't3', count: 2},
+                {subName: 'اللغة الإنجليزية', teaId: 't4', count: 4}, {subName: 'الحاسوب', teaId: 't5', count: 2}, {subName: 'الرياضيات', teaId: 't6', count: 5},
+                {subName: 'العلوم', teaId: 't7', count: 4}, {subName: 'التاريخ', teaId: 't8', count: 2}, {subName: 'الجغرافيا', teaId: 't9', count: 2},
+                {subName: 'التربية الوطنية', teaId: 't10', count: 1}, {subName: 'التربية الفنية', teaId: 't11', count: 1}, {subName: 'التربية البدنية', teaId: 't12', count: 1}, {subName: 'التربية الموسيقية / المكتبة', teaId: 't13', count: 1}
+            ]}
+        ];
+
+        window.getEl = function(id) { return document.getElementById(id); };
+        window.genId = function() { return '_' + Math.random().toString(36).substr(2, 9); };
+
+        window.safeAlert = function(title, text, type = 'info') {
+            if(typeof Swal !== 'undefined') { Swal.fire(title, text, type); } else { alert(title + '\n' + text); }
+        };
+
+        // --- محرك التوازن ---
+        window.calculateBalancedPeriods = function(totalPeriods, daysCount) {
+            let plan = [];
+            let base = Math.floor(totalPeriods / daysCount);
+            let remainder = totalPeriods % daysCount;
+            for(let i=0; i<daysCount; i++) { plan.push(i < remainder ? base + 1 : base); }
+            return plan.sort((a,b) => b-a); // الأيام الأولى تأخذ الحصص الأكبر
+        };
+
+        // --- إدارة البيانات ---
+        window.loadDB = function() {
+            let str = localStorage.getItem(window.DB_KEY);
+            if(str) { 
+                try { window.db = JSON.parse(str); if(!window.db.settings) throw "e"; } 
+                catch(e) { window.resetDB(); } 
+            } else window.resetDB();
+            
+            for(let g in window.OFFICIAL_CURRICULUM) {
+                let arr = window.OFFICIAL_CURRICULUM[g];
+                for(let i=0; i<arr.length; i++) {
+                    let sName = arr[i].sub;
+                    if(!window.db.subjects.some(s => s.name === sName)) {
+                        window.db.subjects.push({name: sName, color: window.getColor(sName)});
+                    }
+                }
+            }
+            if(!window.db.settings.schoolName) window.db.settings.schoolName = "المدرسة";
+            window.saveDB(false);
+        };
+
+        window.resetDB = function() {
+            window.db = { settings: { schoolName: 'مدرسة التعليم الأساسي والثانوي', days: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'], periods: 7, breakAfter: 3 }, subjects: [], teachers: JSON.parse(JSON.stringify(window.DUMMY_TEACHERS)), classes: JSON.parse(JSON.stringify(window.DUMMY_CLASSES)), timetable: [] };
+        };
+
+        window.saveDB = function(ui = true) {
+            try { localStorage.setItem(window.DB_KEY, JSON.stringify(window.db)); }catch(e){}
+            if(ui) window.updateDashboard();
+        };
+
+        // --- الواجهة ---
+        window.switchTab = function(id) {
+            document.querySelectorAll('.tab-content').forEach(t => t.style.display = 'none');
+            document.querySelectorAll('.nav-btn').forEach(l => l.classList.remove('bg-gray-800','text-white'));
+            
+            let t = window.getEl(id); 
+            if(t) t.style.display = (id === 'tab-builder') ? 'flex' : 'block';
+            
+            let l = window.getEl('nav-'+id);
+            if(l) { l.classList.add('bg-gray-800','text-white'); window.getEl('page-title').innerText = l.innerText.trim(); }
+            
+            if(id === 'tab-settings') {
+                window.getEl('set-school-name').value = window.db.settings.schoolName || '';
+                window.getEl('set-periods').value = window.db.settings.periods; 
+                window.getEl('set-break').value = window.db.settings.breakAfter;
+                document.querySelectorAll('input[name="set-days"]').forEach(cb => cb.checked = window.db.settings.days.includes(cb.value));
+            }
+            window.updateDashboard();
+            if(id === 'tab-teachers') window.renderTeachers();
+            if(id === 'tab-classes') window.renderClasses();
+            if(id === 'tab-builder') window.initBuilder();
+            if(id === 'tab-reports') window.initReports();
+        };
+
+        window.updateDashboard = function() {
+            var elSch = window.getEl('header-school-name'); if(elSch) elSch.innerText = window.db.settings.schoolName || "المدرسة";
+            
+            var tt=window.db.teachers.length, cc=window.db.classes.length, pp=window.db.timetable.length;
+            var reqTot=0; for(var i=0; i<window.db.classes.length; i++) { for(var j=0; j<window.db.classes[i].plan.length; j++) reqTot+=window.db.classes[i].plan[j].count; }
+            var prog = reqTot===0?0:Math.round((pp/reqTot)*100);
+            
+            var eST=window.getEl('stat-teachers'); if(eST) eST.innerText=tt;
+            var eSC=window.getEl('stat-classes'); if(eSC) eSC.innerText=cc;
+            var eSP=window.getEl('stat-periods'); if(eSP) eSP.innerText=pp;
+            var ePrg=window.getEl('stat-progress'); if(ePrg) ePrg.innerText=prog+'%';
+
+            var qa = window.getEl('quota-alerts');
+            if(qa) {
+                var alerts='';
+                for(var t1=0; t1<window.db.teachers.length; t1++) {
+                    var ass=0; for(var m1=0; m1<window.db.timetable.length; m1++){ if(window.db.timetable[m1].teaId===window.db.teachers[t1].id) ass++; }
+                    if(ass>window.db.teachers[t1].quota) alerts+=`<li class="text-red-600 bg-red-50 p-2 rounded text-sm border border-red-100"><i class="fas fa-arrow-up"></i> <b>${window.db.teachers[t1].name}</b> تجاوز النصاب (${ass} من ${window.db.teachers[t1].quota})</li>`;
+                }
+                for(var c1=0; c1<window.db.classes.length; c1++) {
+                    var n=0; for(var p1=0; p1<window.db.classes[c1].plan.length; p1++) n+=window.db.classes[c1].plan[p1].count;
+                    var a=0; for(var m2=0; m2<window.db.timetable.length; m2++){ if(window.db.timetable[m2].classId===window.db.classes[c1].id) a++; }
+                    if(a<n && n>0) alerts+=`<li class="text-orange-600 bg-orange-50 p-2 rounded text-sm border border-orange-100"><i class="fas fa-exclamation-triangle"></i> فصل <b>${window.db.classes[c1].name}</b> غير مكتمل</li>`;
+                }
+                qa.innerHTML = alerts || '<div class="text-green-600 font-bold p-4 text-center">المنظومة ممتازة!</div>';
+            }
+        };
+
+        window.closeModal = function(id) { var e=window.getEl(id); if(e){e.style.display='none';} };
+
+        // --- الإعدادات ---
+        window.saveSettings = function(e) {
+            e.preventDefault();
+            let name = window.getEl('set-school-name').value.trim();
+            let days = Array.from(document.querySelectorAll('input[name="set-days"]:checked')).map(cb => cb.value);
+            if(days.length === 0) return window.safeAlert('خطأ', 'اختر يوماً واحداً على الأقل', 'error');
+            
+            window.db.settings.schoolName = name; 
+            window.db.settings.days = days;
+            window.db.settings.periods = parseInt(window.getEl('set-periods').value) || 7; 
+            window.db.settings.breakAfter = parseInt(window.getEl('set-break').value) || 3;
+            
+            window.db.timetable = window.db.timetable.filter(t => t.period <= window.db.settings.periods && days.includes(t.day));
+            window.saveDB(); 
+            window.safeAlert('تم', 'حفظ الإعدادات', 'success');
+        };
+
+        // --- المعلمون ---
+        window.renderTeachers = function() {
+            let tb = window.getEl('teachers-tbody'); if(!tb) return;
+            tb.innerHTML = window.db.teachers.map(tea => {
+                let ass = window.db.timetable.filter(t => t.teaId === tea.id).length;
+                let subs = tea.subjects.map(s => `<span class="bg-gray-100 border rounded px-1.5 py-0.5 m-0.5 inline-block text-xs">${s}</span>`).join('');
+                let cn = tea.constraints ? tea.constraints.length : 0;
+                let sc = ass > tea.quota ? 'text-red-600 font-bold' : 'text-green-600 font-bold';
+                let wrkDays = (tea.minWorkDays||1) + " - " + (tea.maxWorkDays||5);
+                return `
+                    <tr class="border-b hover:bg-gray-50">
+                        <td class="p-3 font-bold"><i class="fas fa-user-circle text-gray-400 ml-1"></i> ${tea.name}</td>
+                        <td class="p-3">${subs || '-'}</td>
+                        <td class="p-3 text-center font-bold">${tea.quota}</td>
+                        <td class="p-3 text-center">${tea.maxPerDay || 5}</td>
+                        <td class="p-3 text-center font-bold text-blue-600" dir="ltr">${wrkDays}</td>
+                        <td class="p-3 text-center text-red-500">${cn > 0 ? cn + ' ممنوع' : '-'}</td>
+                        <td class="p-3 text-center ${sc}">${ass}</td>
+                        <td class="p-3 text-center">
+                            <button type="button" class="text-blue-500 bg-blue-50 w-8 h-8 rounded mx-1 btn-edit-tea" onclick="window.openTeacherModal('${tea.id}')"><i class="fas fa-edit"></i></button>
+                            <button type="button" class="text-red-500 bg-red-50 w-8 h-8 rounded mx-1 btn-del-tea" onclick="window.deleteTeacher('${tea.id}')"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            }).join('');
+        };
+
+        window.curConst = [];
+        window.openTeacherModal = function(id) {
+            let m = window.getEl('modal-teacher'); if(m) { m.style.display='flex'; }
+            let c = window.getEl('tea-subjects-container'); let sorted = window.db.subjects.slice().sort((a,b) => a.name.localeCompare(b.name));
+            c.innerHTML = sorted.map(s => `<label class="flex items-center gap-2 p-2 bg-white border rounded cursor-pointer text-sm flex-grow"><input type="checkbox" class="tea-sub-cb w-4 h-4" value="${s.name}"> <span>${s.name}</span></label>`).join('');
+            window.getEl('tea-constraints-view').style.display='none'; window.getEl('const-icon').className="fas fa-chevron-down text-gray-500";
+
+            if(id && typeof id === 'string') {
+                let tea = window.db.teachers.find(t => t.id === id);
+                if(tea) {
+                    window.getEl('tea-id').value = tea.id; window.getEl('tea-name').value = tea.name; window.getEl('tea-quota').value = tea.quota; 
+                    window.getEl('tea-max-day').value = tea.maxPerDay || 5; 
+                    window.getEl('tea-min-work-days').value = tea.minWorkDays || 1; 
+                    window.getEl('tea-max-work-days').value = tea.maxWorkDays || 5;
+                    document.querySelectorAll('.tea-sub-cb').forEach(cb => { if(tea.subjects.includes(cb.value)) cb.checked = true; });
+                    window.curConst = [...(tea.constraints || [])]; window.getEl('modal-tea-title').innerText = 'تعديل المعلم';
+                }
+            } else {
+                window.getEl('tea-id').value = ''; window.getEl('tea-name').value = ''; window.getEl('tea-quota').value = 18; 
+                window.getEl('tea-max-day').value = 5; window.getEl('tea-min-work-days').value = 1; window.getEl('tea-max-work-days').value = 5;
+                window.curConst = []; window.getEl('modal-tea-title').innerText = 'معلم جديد';
+            }
+            window.drawConst();
+        };
+
+        window.toggleConstraintsView = function() {
+            let v = window.getEl('tea-constraints-view'); let i = window.getEl('const-icon');
+            if(v.style.display==='none'){ v.style.display='block'; i.className="fas fa-chevron-up text-gray-500"; } 
+            else { v.style.display='none'; i.className="fas fa-chevron-down text-gray-500"; }
+        };
+
+        window.drawConst = function() {
+            let th = '<tr><th class="p-2 border bg-gray-100">اليوم</th>'; 
+            for(let i=1; i<=window.db.settings.periods; i++) th += `<th class="p-2 border bg-gray-100">${i}</th>`;
+            window.getEl('const-head').innerHTML = th + '</tr>';
+            
+            window.getEl('const-body').innerHTML = window.db.settings.days.map(day => {
+                let td = `<tr><td class="p-2 border font-bold">${day}</td>`;
+                for(let p=1; p<=window.db.settings.periods; p++) {
+                    let k = `${day}-${p}`; let b = window.curConst.includes(k);
+                    td += `<td class="p-2 border constraint-cell ${b ? 'constraint-blocked' : ''}" onclick="window.toggleConstraint('${day}', ${p})">${b ? '<i class="fas fa-times"></i>' : ''}</td>`;
+                }
+                return td + '</tr>';
+            }).join('');
+        };
+
+        window.toggleConstraint = function(day, period) {
+            let k = `${day}-${period}`;
+            let i = window.curConst.indexOf(k);
+            if(i > -1) window.curConst.splice(i,1); else window.curConst.push(k); 
+            window.drawConst();
+        };
+
+        window.saveTeacher = function() {
+            let id = window.getEl('tea-id').value, n = window.getEl('tea-name').value.trim(), q = parseInt(window.getEl('tea-quota').value)||18, m = parseInt(window.getEl('tea-max-day').value)||5;
+            let minDays = parseInt(window.getEl('tea-min-work-days').value)||1;
+            let maxDays = parseInt(window.getEl('tea-max-work-days').value)||5;
+            let subs = Array.from(document.querySelectorAll('.tea-sub-cb:checked')).map(cb => cb.value);
+            
+            if(!n) return window.safeAlert('تنبيه','أدخل الاسم','warning'); if(!subs.length) return window.safeAlert('تنبيه','اختر مادة','warning');
+            
+            let o = {id: id||window.genId(), name: n, quota: q, maxPerDay: m, minWorkDays: minDays, maxWorkDays: maxDays, subjects: subs, constraints: window.curConst};
+            if(id) { let idx = window.db.teachers.findIndex(t => t.id === id); if(idx > -1) window.db.teachers[idx] = o; } 
+            else window.db.teachers.push(o);
+            
+            window.saveDB(); window.closeModal('modal-teacher'); window.renderTeachers();
+        };
+
+        window.deleteTeacher = function(id) {
+            if(confirm('سيتم حذف المعلم ومسح حصصه من الجدول. هل أنت متأكد؟')) {
+                window.db.teachers = window.db.teachers.filter(t => t.id !== id);
+                window.db.timetable = window.db.timetable.filter(t => t.teaId !== id);
+                window.saveDB(); window.renderTeachers();
+            }
+        };
+
+        window.deleteAllTeachers = function() {
+            if(confirm('حذف جميع المعلمين؟ سيتم مسح جداولهم بالكامل!')) {
+                window.db.teachers=[]; window.db.timetable=[]; 
+                window.db.classes.forEach(c => c.plan.forEach(p => p.teaId='')); window.saveDB(); window.renderTeachers();
+            }
+        };
+
+        window.downloadTeaTemplate = function() {
+            if(typeof XLSX === 'undefined') return window.safeAlert('خطأ','المكتبة لم تحمل بعد','error');
+            let ws = XLSX.utils.aoa_to_sheet([['اسم المعلم', 'النصاب الأسبوعي', 'الحد الأقصى باليوم', 'الحد الأدنى للأيام', 'الحد الأقصى للأيام', 'المواد (مفصولة بفاصلة)']]);
+            let wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "المعلمون"); XLSX.writeFile(wb, "Teachers_Template.xlsx");
+        };
+
+        window.importTeaExcel = function(e) {
+            let f = e.target.files[0]; if(!f) return; let r = new FileReader();
+            r.onload = ev => {
+                let data = new Uint8Array(ev.target.result); let wb = XLSX.read(data, {type:'array'}); let sh = wb.Sheets[wb.SheetNames[0]]; let rows = XLSX.utils.sheet_to_json(sh, {header:1}); let count=0;
+                for(let i=1; i<rows.length; i++) {
+                    let row = rows[i]; if(!row[0]) continue;
+                    let name = row[0], q = parseInt(row[1])||18, maxd = parseInt(row[2])||5, minW = parseInt(row[3])||1, maxW = parseInt(row[4])||5;
+                    let subStr = row[5]||''; let subs = [];
+                    if(subStr) {
+                        let sArr = subStr.replace(/،/g,',').split(',');
+                        sArr.forEach(sName => {
+                            sName = sName.trim(); if(!sName) return; subs.push(sName);
+                            if(!window.db.subjects.some(s => s.name === sName)) window.db.subjects.push({name: sName, color: window.getColor(sName)});
+                        });
+                    }
+                    window.db.teachers.push({id: window.genId(), name: name, quota: q, maxPerDay: maxd, minWorkDays: minW, maxWorkDays: maxW, subjects: subs, constraints: []}); count++;
+                }
+                window.getEl('excel-import-file').value=''; window.saveDB(); window.renderTeachers(); window.safeAlert('نجاح',`تم استيراد ${count} معلم`,'success');
+            }; r.readAsArrayBuffer(f);
+        };
+
+        // --- الفصول ---
+        window.renderClasses = function() {
+            let g = window.getEl('classes-grid'); if(!g) return;
+            g.innerHTML = window.db.classes.map(cls => {
+                let tot = cls.plan.reduce((sum, p) => sum + parseInt(p.count), 0);
+                let ph = cls.plan.map(pl => {
+                    let tea = window.db.teachers.find(t => t.id === pl.teaId);
+                    let tn = tea ? tea.name : '<span class="text-red-500">بدون معلم</span>';
+                    return `<div class="bg-gray-50 border rounded p-2 mb-2 flex justify-between items-center"><div class="flex flex-col"><span class="font-bold text-sm" style="color:${window.getColor(pl.subName)}">${pl.subName}</span><span class="text-xs text-gray-500">${tn}</span></div><span class="bg-white border px-2 py-1 rounded font-bold">${pl.count}</span></div>`;
+                }).join('');
+                
+                return `
+                <div class="bg-white border rounded-2xl p-5 shadow-sm relative">
+                    <div class="absolute top-0 left-0 bg-blue-600 text-white text-xs font-bold px-3 py-1 rounded-br-lg">${cls.dailyPeriods||7} حصص/يوم</div>
+                    <div class="flex justify-between items-center border-b pb-3 mb-3 mt-4">
+                        <h4 class="font-bold text-xl">${cls.grade} ${cls.name}</h4>
+                        <div>
+                            <button type="button" class="text-blue-500 bg-blue-50 w-8 h-8 rounded mx-1 btn-edit-cls" onclick="window.openClassModal('${cls.id}')"><i class="fas fa-edit"></i></button>
+                            <button type="button" class="text-red-500 bg-red-50 w-8 h-8 rounded mx-1 btn-del-cls" onclick="window.deleteClass('${cls.id}')"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-500 mb-3 bg-gray-50 p-2 rounded text-center">الخطة: <b>${tot}</b> حصة</p>
+                    <div class="h-48 overflow-y-auto pr-2 custom-scrollbar">${ph}</div>
+                </div>`;
+            }).join('');
+        };
+        
+        window.deleteAllClasses = function() { 
+            if(confirm('حذف جميع الفصول؟ سيتم مسح الجداول أيضاً.')) { window.db.classes=[]; window.db.timetable=[]; window.saveDB(); window.renderClasses(); } 
+        };
+
+        window.openClassModal = function(id) {
+            let m = window.getEl('modal-class'); if(m){ m.style.display='flex'; }
+            let rd = window.getEl('cls-requirements'); rd.innerHTML = '';
+            
+            if(id && typeof id === 'string') {
+                let cls = window.db.classes.find(c => c.id === id);
+                if(cls) {
+                    window.getEl('cls-id').value = cls.id; window.getEl('cls-grade').value = cls.grade; window.getEl('cls-name').value = cls.name; window.getEl('mod-cls-daily').value = cls.dailyPeriods||7;
+                    let t = 0; let h = '';
+                    cls.plan.forEach(p => { t += parseInt(p.count); h += window.generateClassRequirementRow(p.subName, p.count, p.teaId); });
+                    rd.innerHTML = h; window.getEl('cls-total-req').innerText = t; window.getEl('modal-cls-title').innerText = 'تعديل الفصل';
+                }
+            } else {
+                window.getEl('cls-id').value = ''; window.getEl('cls-grade').value = ''; window.getEl('cls-name').value = ''; window.getEl('mod-cls-daily').value = 7;
+                window.getEl('cls-total-req').innerText = '0'; window.getEl('modal-cls-title').innerText = 'فصل جديد';
+            }
+        };
+
+        window.loadCurriculumForClass = function() {
+            let g = window.getEl('cls-grade').value; let rd = window.getEl('cls-requirements'); rd.innerHTML = ''; if(!g) return;
+            let dp = window.getEl('mod-cls-daily');
+            if(g.includes('الأول') && g !== 'الأول ثانوي' || ['الثاني','الثالث','الرابع','الخامس','السادس'].includes(g)) dp.value = 6; else dp.value = 7;
+            
+            let curr = window.OFFICIAL_CURRICULUM[g]; let t = 0; let h = '';
+            if(curr) {
+                curr.forEach(p => { t += p.c; h += window.generateClassRequirementRow(p.sub, p.c, ''); });
+                rd.innerHTML = h; window.updateModClsTotal();
+            }
+        };
+
+        window.generateClassRequirementRow = function(subName, count, selectedTeaId) {
+            let opts = '<option value="">-- اختر معلم --</option>'; let ec = 0;
+            window.db.teachers.forEach(t => {
+                if(t.subjects.includes(subName)) {
+                    ec++; let s = (t.id === selectedTeaId) ? 'selected' : '';
+                    opts += `<option value="${t.id}" ${s}>${t.name}</option>`;
+                }
+            });
+            let col = window.getColor(subName);
+            let warnHtml = ec === 0 ? '<p class="text-[10px] text-red-500 mt-1">لا يوجد معلم</p>' : '';
+            return `
+            <div class="flex items-center gap-3 req-row bg-white p-3 rounded-lg border border-gray-200 shadow-sm border-r-4 mb-2" style="border-right-color:${col}">
+                <div class="w-1/3 font-bold text-sm" style="color:${col}">${subName}</div>
+                <div class="w-1/2">
+                    <select class="req-tea w-full border-2 rounded-lg p-2 text-sm outline-none focus:border-blue-500 ${ec===0?'border-red-300':'border-gray-200'}">${opts}</select>
+                    ${warnHtml}
+                </div>
+                <div class="w-full md:w-1/6 flex justify-end items-center gap-2 text-sm font-bold bg-gray-100 p-2 rounded">
+                    <span>الحصص:</span>
+                    <input type="number" class="req-count w-14 border-2 rounded text-center font-bold p-1 outline-none" value="${count}" onchange="window.updateModClsTotal()">
+                    <input type="hidden" class="req-sub" value="${subName}">
+                    <button type="button" class="text-red-400 hover:text-red-600 bg-red-50 p-2 rounded" onclick="window.removeReqRow(this)" title="حذف المادة"><i class="fas fa-times"></i></button>
+                </div>
+            </div>`;
+        };
+
+        window.removeReqRow = function(btn) { btn.closest('.req-row').remove(); window.updateModClsTotal(); };
+        
+        window.updateModClsTotal = function() {
+            let t = Array.from(document.querySelectorAll('.req-count')).reduce((sum, el) => sum + (parseInt(el.value)||0), 0);
+            window.getEl('cls-total-req').innerText = t;
+        };
+
+        window.saveClass = function() {
+            let id = window.getEl('cls-id').value, n = window.getEl('cls-name').value.trim(), g = window.getEl('cls-grade').value, dp = parseInt(window.getEl('mod-cls-daily').value)||7;
+            if(!g || !n) return window.safeAlert('تنبيه','أكمل البيانات','warning');
+            
+            let pl = []; let ms = false;
+            document.querySelectorAll('.req-row').forEach(rs => {
+                let s = rs.querySelector('.req-sub').value, t = rs.querySelector('.req-tea').value, c = parseInt(rs.querySelector('.req-count').value);
+                if(t) pl.push({subName: s, teaId: t, count: c}); else ms = true;
+            });
+            
+            if(pl.length === 0) return window.safeAlert('تنبيه','خطة فارغة','warning');
+            
+            let act = () => {
+                let o = {id: id||window.genId(), name: n, grade: g, dailyPeriods: dp, plan: pl};
+                if(id) { let idx = window.db.classes.findIndex(c => c.id === id); if(idx > -1) window.db.classes[idx] = o; } 
+                else window.db.classes.push(o);
+                window.saveDB(); window.closeModal('modal-class'); window.renderClasses();
+            };
+            
+            if(ms) { if(confirm('توجد مواد بلا معلم، هل تريد الحفظ وتجاهلها في الجدول؟')) act(); } else act();
+        };
+
+        window.deleteClass = function(id) {
+            if(confirm('حذف الفصل؟')) {
+                window.db.classes = window.db.classes.filter(c => c.id !== id);
+                window.db.timetable = window.db.timetable.filter(t => t.classId !== id);
+                window.saveDB(); window.renderClasses();
+            }
+        };
+
+        // --- المولد الذكي والشبكة (فوري وصاروخي) ---
+        window.dCtx = null;
+        window.initBuilder = function() {
+            let s = window.getEl('builder-class-select'); 
+            s.innerHTML = '<option value="">-- اختر الفصل --</option>' + window.db.classes.map(c => `<option value="${c.id}">الصف ${c.grade} - فصل ${c.name}</option>`).join('');
+            window.renderTimetableGrid();
+        };
+
+        window.renderTimetableGrid = function() {
+            let cid = window.getEl('builder-class-select').value; 
+            let th = window.getEl('builder-grid-head'); let tb = window.getEl('builder-grid-body');
+            let cls = window.db.classes.find(c => c.id === cid);
+            let dp = cls ? (cls.dailyPeriods || 7) : window.db.settings.periods;
+
+            let hh = '<tr><th class="p-3 border-r border-gray-700 w-32 bg-gray-800 text-white">الحصة / اليوم</th>';
+            for(let i=1; i<=dp; i++) hh += `<th class="p-3 border-r border-gray-700 w-32">${i}</th>`;
+            th.innerHTML = hh + '</tr>';
+
+            tb.innerHTML = window.db.settings.days.map(day => {
+                let tr = `<tr><td class="p-2 border font-bold bg-gray-100 text-sm">${day}</td>`;
+                for(let p=1; p<=dp; p++) {
+                    let cell = '';
+                    if(cid) {
+                        let sl = window.db.timetable.find(t => t.classId === cid && t.day === day && t.period === p);
+                        if(sl) {
+                            let tea = window.db.teachers.find(te => te.id === sl.teaId);
+                            let tn = tea ? tea.name : '?';
+                            let col = window.getColor(sl.subName);
+                            cell = `<div class="draggable-item rounded p-2 text-white text-[11px] relative group shadow" style="background-color:${col}ee" draggable="true" data-sub="${sl.subName}" data-tea="${sl.teaId}" data-day="${day}" data-per="${p}">
+                                        <div class="font-bold mb-1 truncate">${sl.subName}</div>
+                                        <div class="truncate opacity-90">${tn}</div>
+                                        <button type="button" class="absolute top-0 left-0 bg-red-600 text-white w-4 h-4 flex items-center justify-center shadow rounded-br opacity-0 hover:opacity-100 transition" onclick="window.removeSlot('${cid}', '${day}', ${p})"><i class="fas fa-times text-[8px]"></i></button>
+                                    </div>`;
+                        }
+                    }
+                    tr += `<td class="p-1 border drop-zone align-top bg-white" data-day="${day}" data-per="${p}" ondrop="window.drop(event)" ondragover="window.allowDrop(event)" ondragleave="window.dragLeave(event)">${cell}</td>`;
+                }
+                return tr + '</tr>';
+            }).join('');
+            
+            window.renderUnassignedCards(cid);
+        };
+
+        window.renderUnassignedCards = function(cid) {
+            let c = window.getEl('unassigned-cards'); 
+            if(!cid) return c.innerHTML = '<div class="text-center text-gray-400 mt-10">اختر فصلاً</div>';
+            let cls = window.db.classes.find(cl => cl.id === cid);
+            let h = ''; let done = true;
+            
+            if(cls && cls.plan) {
+                cls.plan.forEach(req => {
+                    let tea = window.db.teachers.find(t => t.id === req.teaId); if(!tea) return;
+                    let ass = window.db.timetable.filter(t => t.classId === cid && t.subName === req.subName && t.teaId === req.teaId).length;
+                    let rem = req.count - ass;
+                    if(rem > 0) {
+                        done = false; let col = window.getColor(req.subName);
+                        h += `<div class="draggable-item bg-white border rounded-xl p-3 mb-2 shadow-sm flex justify-between items-center" style="border-right:4px solid ${col}" draggable="true" data-sub="${req.subName}" data-tea="${tea.id}">
+                                <div class="w-full overflow-hidden"><div class="font-bold text-sm truncate" style="color:${col}">${req.subName}</div><div class="text-[10px] text-gray-500 truncate">${tea.name}</div></div>
+                                <span class="bg-gray-100 text-gray-800 font-bold w-6 h-6 flex items-center justify-center text-sm font-bold rounded-full border">${rem}</span>
+                              </div>`;
+                    }
+                });
+            }
+            c.innerHTML = done ? '<div class="text-green-700 bg-green-50 p-2 rounded text-center font-bold text-sm">اكتمل 100%</div>' : h;
+            window.attachDrag();
+        };
+
+        window.attachDrag = function() {
+            document.querySelectorAll('.draggable-item').forEach(el => {
+                el.addEventListener('dragstart', e => { window.dCtx = {sub: el.dataset.sub, tea: el.dataset.tea, isM: !!el.dataset.day, fd: el.dataset.day, fp: parseInt(el.dataset.per)}; });
+            });
+        };
+        
+        window.allowDrop = function(e) { e.preventDefault(); e.currentTarget.style.backgroundColor='#dbeafe'; };
+        window.dragLeave = function(e) { e.currentTarget.style.backgroundColor=''; };
+        window.drop = function(e) {
+            e.preventDefault(); e.currentTarget.style.backgroundColor='';
+            let cid = window.getEl('builder-class-select').value; if(!cid || !window.dCtx) return;
+            let td = e.currentTarget.dataset.day, tp = parseInt(e.currentTarget.dataset.per);
+            let tea = window.db.teachers.find(t => t.id === window.dCtx.tea);
+            
+            if(tea && tea.constraints && tea.constraints.includes(`${td}-${tp}`)) return window.safeAlert('ممنوع','وقت راحة للمعلم','error');
+            if(window.db.timetable.some(t => t.teaId === window.dCtx.tea && t.day === td && t.period === tp && t.classId !== cid)) return window.safeAlert('تعارض','المعلم في فصل آخر','error');
+            
+            let isNewDay = !window.dCtx.isM || window.dCtx.fd !== td;
+            if(isNewDay) {
+                let dC = window.db.timetable.filter(t => t.teaId === window.dCtx.tea && t.day === td).length;
+                if(tea && dC >= (tea.maxPerDay||5)) return window.safeAlert('مرفوض','وصل للحد اليومي','warning');
+                if(window.getEl('opt-prevent-dup').checked && window.db.timetable.some(t => t.classId === cid && t.day === td && t.teaId === window.dCtx.tea)) {
+                    return window.safeAlert('مرفوض','منع التكرار مفعل','warning');
+                }
+            }
+            
+            let exIdx = window.db.timetable.findIndex(t => t.classId === cid && t.day === td && t.period === tp);
+            if(window.dCtx.isM) {
+                let olIdx = window.db.timetable.findIndex(t => t.classId === cid && t.day === window.dCtx.fd && t.period === window.dCtx.fp);
+                if(olIdx > -1) {
+                    if(exIdx > -1) {
+                        let tmpSub = window.db.timetable[exIdx].subName, tmpTea = window.db.timetable[exIdx].teaId;
+                        window.db.timetable[exIdx].subName = window.db.timetable[olIdx].subName; window.db.timetable[exIdx].teaId = window.db.timetable[olIdx].teaId;
+                        window.db.timetable[olIdx].subName = tmpSub; window.db.timetable[olIdx].teaId = tmpTea;
+                    } else {
+                        window.db.timetable[olIdx].day = td; window.db.timetable[olIdx].period = tp;
+                    }
+                }
+            } else {
+                if(exIdx > -1) { window.db.timetable[exIdx].subName = window.dCtx.sub; window.db.timetable[exIdx].teaId = window.dCtx.tea; }
+                else window.db.timetable.push({classId: cid, day: td, period: tp, subName: window.dCtx.sub, teaId: window.dCtx.tea});
+            }
+            window.dCtx = null; window.saveDB(); window.renderTimetableGrid();
+        };
+
+        window.removeSlot = function(c, d, p) {
+            window.db.timetable = window.db.timetable.filter(t => !(t.classId === c && t.day === d && t.period === p));
+            window.saveDB(); window.renderTimetableGrid();
+        };
+
+        window.clearClassTimetable = function() {
+            let cid = window.getEl('builder-class-select').value; if(!cid) return;
+            if(confirm('سيمسح جدول الفصل! هل توافق؟')) {
+                window.db.timetable = window.db.timetable.filter(t => t.classId !== cid);
+                window.saveDB(); window.renderTimetableGrid();
+            }
+        };
+
+        window.runAdvancedAI = function(onlySelected) {
+            let cid = window.getEl('builder-class-select') ? window.getEl('builder-class-select').value : null;
+            if(onlySelected && !cid) return window.safeAlert('تنبيه','اختر فصلاً','info');
+            if(!window.db.classes.length || !window.db.teachers.length) return window.safeAlert('تنبيه','البيانات ناقصة','info');
+            
+            let prevD = window.getEl('opt-prevent-dup').checked;
+            let plc = [...window.db.timetable]; let fail = 0; let comp = [];
+            
+            let list = onlySelected ? [window.db.classes.find(c => c.id === cid)] : [...window.db.classes].sort((a,b) => b.plan.reduce((s,p)=>s+p.count,0) - a.plan.reduce((s,p)=>s+p.count,0));
+            
+            list.forEach(cls => {
+                if(!cls) return;
+                let maxP = cls.dailyPeriods || 7;
+                let totalReqPeriods = cls.plan.reduce((s,p) => s + p.count, 0);
+                let balancedPlan = window.calculateBalancedPeriods(totalReqPeriods, window.db.settings.days.length); 
+                let clsPlan = [...cls.plan].sort((a,b) => b.count - a.count);
+
+                clsPlan.forEach(req => {
+                    let tea = window.db.teachers.find(t => t.id === req.teaId); if(!tea) return;
+                    let need = req.count - plc.filter(t => t.classId === cls.id && t.subName === req.subName && t.teaId === req.teaId).length;
+                    let bypassDup = req.count > window.db.settings.days.length; 
+                    
+                    let relax = 0; let loops = 0;
+                    while(need > 0 && loops < 200) {
+                        loops++; let validSlots = [];
+                        window.db.settings.days.forEach((d, dI) => {
+                            let dayAssignedForClass = plc.filter(t => t.classId === cls.id && t.day === d).length;
+                            if(relax < 1 && dayAssignedForClass >= balancedPlan[dI]) return;
+
+                            let dtc = plc.filter(t => t.teaId === req.teaId && t.day === d).length;
+                            if(relax < 3 && dtc >= (tea.maxPerDay || 5)) return;
+                            
+                            // أيام الحضور المرغوبة للمعلم
+                            let teaDaysSet = new Set(plc.filter(t => t.teaId === req.teaId).map(t => t.day));
+                            let targetWd = tea.maxWorkDays || 5;
+                            let minWd = tea.minWorkDays || 1;
+                            
+                            // لا تتجاوز الحد الأقصى للأيام
+                            if(relax < 2 && !teaDaysSet.has(d) && teaDaysSet.size >= targetWd) return;
+                            
+                            let dsc = plc.filter(t => t.classId === cls.id && t.day === d && t.teaId === req.teaId).length;
+                            if(relax < 2 && prevD && !bypassDup && dsc > 0) return;
+                            
+                            let firstEmpty = -1;
+                            for(let per=1; per<=maxP; per++) {
+                                if(!plc.some(t => t.classId === cls.id && t.day === d && t.period === per)) { firstEmpty = per; break; }
+                            }
+                            
+                            if(firstEmpty !== -1) {
+                                let p = firstEmpty;
+                                if(plc.some(t => t.teaId === req.teaId && t.day === d && t.period === p)) return; 
+                                if(tea.constraints && tea.constraints.includes(`${d}-${p}`)) return; 
+                                
+                                let sc = Math.random(); 
+                                if(plc.some(t => t.teaId === req.teaId && t.day === d && (t.period === p-1 || t.period === p+1))) sc += 10;
+                                sc -= (dayAssignedForClass * 5); 
+                                
+                                // تشجيع استخدام أيام جديدة إذا لم يصل للحد الأدنى للأيام
+                                if(teaDaysSet.size < minWd && !teaDaysSet.has(d)) {
+                                    sc += 50; 
+                                }
+                                
+                                validSlots.push({d, p, sc, r: relax});
+                            }
+                        });
+
+                        if(validSlots.length > 0) {
+                            validSlots.sort((a,b) => b.sc - a.sc);
+                            let chosen = validSlots[0];
+                            plc.push({classId: cls.id, day: chosen.d, period: chosen.p, subName: req.subName, teaId: req.teaId});
+                            need--; relax = 0;
+                        } else { 
+                            relax++; if(relax > 3) { fail++; break; }
+                        }
+                    }
+                });
+            });
+            
+            window.db.timetable = plc; window.saveDB(); window.renderTimetableGrid();
+            
+            if(fail > 0) {
+                window.safeAlert('ملاحظة', `تعذر تسكين ${fail} حصة لشدة القيود (جرب تخفيف شروط الأيام).`, 'warning');
+            } else {
+                window.safeAlert('ممتاز', 'اكتمل التوزيع بنجاح!', 'success');
+            }
+        };
+
+        // --- الطباعة الصارمة المباشرة (حل الهواتف النهائي) ---
+        window.initReports = function() {
+            let cHtml = '<option value="all">-- طباعة كل الفصول --</option>' + window.db.classes.map(c => `<option value="${c.id}">الصف ${c.grade} - ${c.name}</option>`).join('');
+            window.getEl('print-class-select').innerHTML = cHtml;
+            let tHtml = '<option value="all">-- طباعة كل المعلمين --</option>' + window.db.teachers.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            window.getEl('print-teacher-select').innerHTML = tHtml;
+        };
+
+        window.performPrint = function(htmlContent) {
+            let pa = window.getEl('print-area');
+            document.documentElement.style.setProperty('--print-font', window.getEl('print-font-family').value);
+            pa.innerHTML = htmlContent;
+            // طباعة فورية بدون setTimeout لمنع الهواتف من إغلاقها
+            window.print();
+        };
+
+        window.triggerPrint = function(type) {
+            let sel = window.getEl('print-'+type+'-select'); let id = sel ? sel.value : 'all';
+            let list = type === 'class' ? window.db.classes : window.db.teachers;
+            let items = id === 'all' ? list : [list.find(x => x.id === id)];
+            let sName = window.db.settings.schoolName || "المدرسة";
+            
+            let h = items.map(it => {
+                let mp = type === 'class' ? (it.dailyPeriods || 7) : window.db.settings.periods;
+                let tbl = `<div class="print-page"><div class="print-header"><h2>دولة ليبيا - وزارة التربية والتعليم</h2><h2>${sName}</h2><h3>الجدول الدراسي لـ: ${type === 'class' ? it.grade + ' / ' + it.name : it.name}</h3></div><table class="print-table"><thead><tr><th style="width:120px">اليوم/الحصة</th>`;
+                for(let i=1; i<=mp; i++) tbl += `<th>الحصة ${i}</th>`;
+                tbl += '</tr></thead><tbody>';
+                
+                window.db.settings.days.forEach(day => {
+                    tbl += `<tr><th style="background-color:#f3f4f6 !important; -webkit-print-color-adjust: exact;">${day}</th>`;
+                    for(let p=1; p<=mp; p++) {
+                        let slot = window.db.timetable.find(t => (type === 'class' ? t.classId : t.teaId) === it.id && t.day === day && t.period === p);
+                        if(slot) {
+                            if(type === 'class') {
+                                let tea = window.db.teachers.find(te => te.id === slot.teaId);
+                                let tn = tea ? tea.name.split(' ').slice(0,2).join(' ') : '';
+                                tbl += `<td><span class="print-sub">${slot.subName}</span><span class="print-tea">${tn}</span></td>`;
+                            } else {
+                                let cls = window.db.classes.find(c => c.id === slot.classId);
+                                let cn = cls ? `${cls.grade} / ${cls.name}` : '';
+                                tbl += `<td><span class="print-sub">${cn}</span><span class="print-tea">${slot.subName}</span></td>`;
+                            }
+                        } else tbl += `<td>-</td>`;
+                    }
+                    tbl += '</tr>';
+                });
+                return tbl + '</tbody></table></div>';
+            }).join('');
+            
+            window.performPrint(h);
+        };
+
+        window.printHorizontalTeachersTable = function() {
+            if(window.db.teachers.length === 0) return window.safeAlert('تنبيه', 'لا يوجد معلمين', 'info');
+            let sName = window.db.settings.schoolName || "المدرسة";
+            
+            let h = `<div class="print-page"><div class="print-header"><h2>دولة ليبيا - وزارة التربية والتعليم</h2><h2>${sName}</h2><h3>الجدول العام الأفقي للمعلمين</h3></div><table class="print-table" style="font-size:11pt;"><thead><tr><th style="width:16%">المعلم</th><th style="width:4%">ن</th><th style="width:4%">م</th>`;
+            window.db.settings.days.forEach(d => h += `<th>${d}</th>`);
+            h += '</tr></thead><tbody>';
+            
+            window.db.teachers.forEach(tea => {
+                let assigned = 0; let dayData = {};
+                window.db.settings.days.forEach(d => dayData[d] = []);
+                
+                window.db.timetable.forEach(t => {
+                    if(t.teaId === tea.id) {
+                        assigned++;
+                        let cl = window.db.classes.find(c => c.id === t.classId);
+                        dayData[t.day].push({ p: t.period, c: cl ? (cl.grade + '/' + cl.name) : '' });
+                    }
+                });
+                
+                h += `<tr><td style="font-weight:bold; font-size:12pt;">${tea.name}</td><td>${tea.quota}</td><td style="font-weight:bold; color:${assigned>tea.quota?'red':'#000'}">${assigned}</td>`;
+                
+                window.db.settings.days.forEach(d => {
+                    let slots = dayData[d].sort((a,b) => a.p - b.p);
+                    // كبسولات مدمجة لعدم تكبير الخلية
+                    let cellStr = slots.map(s => `<span style="display:inline-block; border:1px solid #000; padding:1px 3px; margin:2px; border-radius:3px; font-size:10pt; line-height:1.2; background:#f9fafb;"><b style="color:#0f172a; padding-left:2px; border-left:1px solid #000; margin-left:2px;">ح${s.p}</b>${s.c}</span>`).join('');
+                    h += `<td style="text-align:right;">${cellStr || '-'}</td>`;
+                });
+                h += '</tr>';
+            });
+            h += '</tbody></table></div>';
+            window.performPrint(h);
+        };
+
+        window.printDailyTracker = function() {
+            let sCls = [...window.db.classes].sort((a,b) => a.grade.localeCompare(b.grade));
+            if(!sCls.length) return window.safeAlert('تنبيه','لا توجد فصول','info');
+            let sName = window.db.settings.schoolName || "المدرسة";
+            
+            let h = '';
+            let maxP = Math.max(...sCls.map(c => c.dailyPeriods || 7), 1);
+
+            window.db.settings.days.forEach(day => {
+                h += `<div class="print-page"><div class="print-header"><h2>${sName}</h2><h3>جدول المتابعة اليومية الشامل | يوم ${day}</h3></div><table class="print-table"><thead><tr><th style="width:120px">الفصل / الحصة</th>`;
+                for(let i=1; i<=maxP; i++) h += `<th>الحصة ${i}</th>`;
+                h += '</tr></thead><tbody>';
+                
+                sCls.forEach(cls => {
+                    h += `<tr><th style="background-color:#f3f4f6 !important; -webkit-print-color-adjust: exact; font-size:12pt;">${cls.grade} (${cls.name})</th>`;
+                    for(let p=1; p<=maxP; p++) {
+                        if(p > (cls.dailyPeriods||7)) { h += `<td style="background-color:#e5e7eb !important; -webkit-print-color-adjust: exact;">X</td>`; continue; }
+                        let sl = window.db.timetable.find(t => t.classId === cls.id && t.day === day && t.period === p);
+                        if(sl) {
+                            let tea = window.db.teachers.find(te => te.id === sl.teaId);
+                            let tn = tea ? tea.name.split(' ').slice(0,2).join(' ') : '';
+                            h += `<td><span class="print-sub">${sl.subName}</span><span class="print-tea">${tn}</span></td>`;
+                        } else h += `<td>-</td>`;
+                    }
+                    h += '</tr>';
+                });
+                h += '</tbody></table></div>';
+            });
+            window.performPrint(h);
+        };
+
+        window.exportAllToExcel = function() {
+            if(typeof XLSX === 'undefined') return window.safeAlert('تنبيه','المكتبة قيد التحميل','info');
+            let data = [['الصف', 'الفصل', 'اليوم', 'رقم الحصة', 'المادة', 'اسم المعلم']];
+            let srt = [...window.db.timetable].sort((a,b) => a.classId.localeCompare(b.classId) || window.db.settings.days.indexOf(a.day) - window.db.settings.days.indexOf(b.day) || a.period - b.period);
+            srt.forEach(t => {
+                let c = window.db.classes.find(cl => cl.id === t.classId);
+                let tea = window.db.teachers.find(te => te.id === t.teaId);
+                data.push([c?c.grade:'', c?c.name:'', t.day, t.period, t.subName, tea?tea.name:'']);
+            });
+            let ws = XLSX.utils.aoa_to_sheet(data); let wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "الجدول"); XLSX.writeFile(wb, "Timetable_Libya.xlsx");
+        };
+
+        // --- النسخ الاحتياطي ---
+        window.downloadBackup = function() {
+            let el = document.createElement('a'); 
+            el.href = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(window.db)); 
+            el.download = 'Backup.json'; el.click(); 
+        };
+        
+        window.restoreBackup = function(e) {
+            let f = e.target.files[0]; if(!f) return; let r = new FileReader();
+            r.onload = ev => { 
+                try { 
+                    let p = JSON.parse(ev.target.result); 
+                    if(p.settings) { window.db = p; window.saveDB(); window.safeAlert('تم', 'استرجعت البيانات', 'success'); setTimeout(()=>location.reload(), 1500);} 
+                    else throw "e"; 
+                } catch(err) { window.safeAlert('خطأ','ملف تالف','error'); } 
+            }; 
+            r.readAsText(f);
+        };
+        
+        window.factoryReset = function() {
+            window.safeConfirm('مسح النظام؟', 'سيتم إفراغ المنظومة نهائياً', () => { localStorage.removeItem(window.DB_KEY); location.reload(); });
+        };
+
+        // --- الإقلاع ---
+        window.initApp = function() {
+            try {
+                window.loadDB();
+                window.switchTab('tab-dashboard'); 
+                console.log("System initialized securely.");
+            } catch(e) {
+                console.error("Init Error", e);
+            }
+        };
+
+        window.initApp();
+    </script>
+</body>
+</html>
